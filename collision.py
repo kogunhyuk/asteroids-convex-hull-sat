@@ -1,11 +1,8 @@
 """충돌 검출 (LectureNote 06 Collision Detection)
 
 1단계: AABB 판정 + 레이저용 선분 교차 판정
-#추가됨
 2단계: 볼록 다각형 SAT (Separating Axis Theorem)
-#추가됨
 3단계: Convex Hull (Monotone Chain 알고리즘)
-#변경됨
 4단계: 바운딩 원으로 먼저 거르는 2단계 판정 (Broad phase → Narrow phase)
 """
 from dataclasses import dataclass
@@ -49,7 +46,6 @@ def find_colliding_pairs_aabb(aabbs):
     return pairs
 
 
-#추가됨
 # ---------------------------------------------------------------------------
 # SAT: 임의의 볼록 다각형 (06강 35~37쪽을 박스에서 다각형으로 일반화)
 # ---------------------------------------------------------------------------
@@ -67,14 +63,12 @@ def get_axes(points):
     return axes
 
 
-#추가됨
 def project(points, axis):
     """모든 꼭짓점을 축에 내적으로 투영한 구간 [min, max] (Mathematics 07)"""
     dots = [vectors.dot(p, axis) for p in points]
     return min(dots), max(dots)
 
 
-#추가됨
 def find_separating_axis(points_a, points_b):
     """두 다각형의 모든 변 법선을 검사해서 처음 찾은 분리축을 반환, 없으면 None
     분리축을 하나라도 찾으면 그 즉시 '충돌 아님'으로 끝낸다 (early exit)."""
@@ -86,13 +80,11 @@ def find_separating_axis(points_a, points_b):
     return None
 
 
-#추가됨
 def sat_overlap(points_a, points_b):
     """분리축이 하나도 없으면 충돌 (볼록 다각형일 때만 정확함)"""
     return find_separating_axis(points_a, points_b) is None
 
 
-#추가됨
 def find_colliding_pairs_sat(polygons):
     """모든 쌍을 SAT로 검사 (4단계에서 바운딩 원으로 먼저 거르도록 개선 예정)"""
     pairs = []
@@ -102,7 +94,6 @@ def find_colliding_pairs_sat(polygons):
     return pairs
 
 
-#추가됨
 # ---------------------------------------------------------------------------
 # Convex Hull: 오목 다각형을 볼록 껍질로 감싸 SAT를 쓸 수 있게 만든다
 # ---------------------------------------------------------------------------
@@ -114,7 +105,6 @@ def cross(o, a, b):
     return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
 
 
-#추가됨
 def convex_hull(points):
     """Monotone Chain (Andrew) 알고리즘, O(n log n)
     1) 점을 x(같으면 y) 기준으로 정렬
@@ -142,7 +132,6 @@ def convex_hull(points):
     return lower[:-1] + upper[:-1]
 
 
-#추가됨
 # ---------------------------------------------------------------------------
 # 2단계 판정: 바운딩 원(싼 판정)으로 먼저 거르고, 통과한 쌍만 SAT(비싼 판정)
 # 06강 23쪽: 비싼 판정 앞에 싼 판정을 두어 일찍 빠져나오는 "early out"
@@ -155,7 +144,6 @@ def circles_overlap(c1, r1, c2, r2):
     return dx * dx + dy * dy < (r1 + r2) ** 2
 
 
-#추가됨
 def find_colliding_pairs_two_phase(centers, radii, polygons):
     """1차: 바운딩 원 판정 → 2차: 원이 겹친 쌍만 SAT
     바운딩 원은 모든 꼭짓점(=Hull 전체)을 감싸므로, 1차에서 걸러진 쌍은

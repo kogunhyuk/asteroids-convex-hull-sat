@@ -48,14 +48,12 @@ def rotate2d(angle, v):
             x * sin(angle) + y * cos(angle))
 
 
-#추가됨
 def normalize(v):
     """크기가 1인 단위 벡터 (디버그 화면에서 축을 그릴 때 사용)"""
     n = length(v)
     return (v[0] / n, v[1] / n) if n else (0.0, 0.0)
 
 
-#추가됨
 def perpendicular(v):
     """90° 회전 R90 = [[0, -1], [1, 0]] 적용 → 원래 벡터와 수직 (Mathematics 06, 4쪽)
     변 벡터에 적용하면 그 변의 법선이 된다. 내적: -vy*vx + vx*vy = 0"""
