@@ -1,20 +1,3 @@
-"""Asteroids 충돌 검출 데모 - 3단계: AABB vs SAT vs Hull + SAT
-
-조작법
-  1 / 2 / 3 : 판정 방식 전환 (1 = AABB, 2 = 원래 다각형 SAT, 3 = Hull + SAT)
-  ← / →   : 우주선 회전
-  ↑ / ↓   : 전진 / 후진 가속
-  SPACE   : 레이저 발사 (맞은 소행성 파괴)
-  B       : AABB 상자 표시 켜기/끄기
-  C       : 바운딩 원 표시 켜기/끄기
-  D       : 디버그 화면 (가장 가까운 두 소행성의 분리축과 투영 구간)
-  K       : 오목 정도 전환 (강의 기본 0.5~1.0 ↔ 깊게 패임 0.3~1.0) 후 재배치
-  S       : 누적 통계 초기화
-  P       : 일시정지
-  R       : 소행성 새로 배치
-  + / -   : 소행성 개수 늘리기 / 줄이기
-  ESC     : 종료
-"""
 import random
 from math import cos, sin
 from itertools import combinations
@@ -27,15 +10,12 @@ from collision import (compute_aabb, find_colliding_pairs_aabb,
                        find_colliding_pairs_sat, find_colliding_pairs_two_phase,
                        find_separating_axis, project, laser_hits)
 
-# ---------------------------------------------------------------------------
-# 설정
-# ---------------------------------------------------------------------------
 WIDTH, HEIGHT = 800, 800
 FPS = 60
 NUM_ASTEROIDS = 12
-SEED = 7                 # 같은 장면을 재현하고 싶을 때 고정 (None이면 매번 무작위)
+SEED = 7
 ACCELERATION = 3
-ROTATION_SPEED = 3       # rad/s
+ROTATION_SPEED = 3
 
 BLACK = (0, 0, 0)
 WHITE = (255, 255, 255)
@@ -48,15 +28,9 @@ MODES = {pygame.K_1: "AABB", pygame.K_2: "SAT", pygame.K_3: "HULL+SAT"}
 ORANGE = (255, 160, 60)
 CYAN = (80, 200, 255)
 DIM = (60, 60, 80)
-RADIUS_PRESETS = [0.5, 0.3]   # min_radius: 강의 기본값 / 깊게 패인 소행성
+RADIUS_PRESETS = [0.5, 0.3]
 
-
-# ---------------------------------------------------------------------------
-# 좌표 변환과 그리기 (04강 10~11쪽)
-# ---------------------------------------------------------------------------
 def to_pixels(x, y):
-    """수학 좌표(-10~10, y 위쪽) → Pygame 픽셀 좌표(y 아래쪽)
-    충돌 계산은 반드시 수학 좌표에서 하고, 그릴 때만 이 함수를 쓴다."""
     return (WIDTH / 2 + WIDTH * x / 20, HEIGHT / 2 - HEIGHT * y / 20)
 
 
@@ -76,7 +50,6 @@ def draw_segment(screen, segment, color, width=1):
 
 
 def draw_text_block(screen, font, lines, x, y, colors=None):
-    """반투명 검은 배경 위에 여러 줄 글자 (소행성과 겹쳐도 읽히도록)"""
     if not lines:
         return
     surfaces = [font.render(line, True, (colors or {}).get(k, WHITE))
@@ -91,7 +64,6 @@ def draw_text_block(screen, font, lines, x, y, colors=None):
 
 
 def draw_dashed_poly(screen, points, color, dash=6, gap=4):
-    """Hull 외곽선을 점선으로 그린다 (Pygame에는 점선 함수가 없어서 직접 구현)"""
     pixel_points = [to_pixels(x, y) for x, y in points]
     n = len(pixel_points)
     for i in range(n):
@@ -107,10 +79,6 @@ def draw_dashed_poly(screen, points, color, dash=6, gap=4):
             pygame.draw.line(screen, color, start + direction * pos, start + direction * seg_end, 1)
             pos += dash + gap
 
-
-# ---------------------------------------------------------------------------
-# 게임 상태
-# ---------------------------------------------------------------------------
 class Game:
     def __init__(self, num_asteroids=NUM_ASTEROIDS, seed=SEED):
         self.seed = seed
@@ -127,7 +95,6 @@ class Game:
         self.stats = {}
         self.reset(num_asteroids)
 
-        # 프레임마다 갱신되는 판정 결과
         self.world_points = []
         self.aabbs = []
         self.aabb_pairs = []
@@ -145,20 +112,17 @@ class Game:
         self.reset_stats()
 
     def reset_stats(self):
-        """누적 통계 (단위: 프레임별 '쌍' 수를 모두 더한 값)"""
         self.stats = {"frames": 0, "pairs": 0, "sat_runs": 0,
                       "aabb": 0, "sat": 0, "hull": 0,
                       "aabb_extra": 0, "sat_extra": 0}
 
     def spawn_asteroid(self):
-        """우주선(원점) 근처를 피해서 배치"""
         ast = Asteroid(min_radius=self.min_radius)
         while True:
             ast.x, ast.y = random.uniform(-9, 9), random.uniform(-9, 9)
             if vectors.length((ast.x - self.ship.x, ast.y - self.ship.y)) > 3:
                 return ast
 
-    # -- 입력 ---------------------------------------------------------------
     def handle_keys(self, keys, milliseconds):
         dt = milliseconds / 1000.0
         if keys[pygame.K_LEFT]:
@@ -166,7 +130,6 @@ class Game:
         if keys[pygame.K_RIGHT]:
             self.ship.rotation_angle -= ROTATION_SPEED * dt
 
-        # 04강 21~22쪽: 바라보는 방향으로 가속
         direction = 0
         if keys[pygame.K_UP]:
             direction = 1
@@ -180,14 +143,12 @@ class Game:
 
         self.laser = self.ship.laser_segment() if keys[pygame.K_SPACE] else None
 
-    # -- 갱신 ---------------------------------------------------------------
     def update(self, milliseconds):
         if not self.paused:
             self.ship.move(milliseconds)
             for ast in self.asteroids:
                 ast.move(milliseconds)
 
-        # 레이저에 맞은 소행성 제거
         if self.laser:
             self.asteroids = [a for a in self.asteroids if not laser_hits(a, self.laser)]
 
@@ -212,15 +173,12 @@ class Game:
         """소행성끼리 충돌 판정
         비교를 위해 AABB와 SAT를 매 프레임 둘 다 계산하고,
         화면 색은 현재 모드의 결과를 따른다."""
-        # 꼭짓점 변환과 AABB 계산은 소행성마다 프레임당 한 번만
         self.world_points = [a.transformed() for a in self.asteroids]
         self.aabbs = [compute_aabb(pts) for pts in self.world_points]
 
         self.aabb_pairs = find_colliding_pairs_aabb(self.aabbs)
         self.sat_pairs = find_colliding_pairs_sat(self.world_points)
-        # Hull은 생성 시 계산해 둔 것을 현재 회전·위치로 변환만 한다
         self.hull_points = [a.transformed(a.hull) for a in self.asteroids]
-        # 바운딩 원으로 먼저 거르고, 원이 겹친 쌍만 Hull에 SAT 실행
         centers = [(a.x, a.y) for a in self.asteroids]
         radii = [a.bound_radius for a in self.asteroids]
         self.hull_pairs, self.sat_runs = find_colliding_pairs_two_phase(
@@ -232,21 +190,18 @@ class Game:
                                 "HULL+SAT": self.hull_pairs}[self.mode]
         self.colliding = {i for pair in self.colliding_pairs for i in pair}
 
-    # -- 그리기 -------------------------------------------------------------
     def render(self, screen, font, fps=0.0):
         screen.fill(BLACK)
 
         for i, pts in enumerate(self.world_points):
             color = RED if i in self.colliding else GREEN
             draw_poly(screen, pts, color)
-            # Hull 모드: Hull 외곽선(점선)과 오목한 꼭짓점(주황 점) 표시
             if self.mode == "HULL+SAT":
                 draw_dashed_poly(screen, self.hull_points[i], color)
                 ast = self.asteroids[i]
                 for p in ast.transformed(ast.concave_points):
                     pygame.draw.circle(screen, ORANGE, to_pixels(*p), 4)
             if self.show_boxes:
-                # 상자 색은 항상 AABB 결과 → SAT 모드에서 "상자는 빨강, 소행성은 초록"이면 AABB 오판정
                 draw_aabb(screen, self.aabbs[i], RED if i in self.aabb_colliding else GRAY)
             if self.show_circles:
                 ast = self.asteroids[i]
@@ -260,7 +215,6 @@ class Game:
         debug_text = self.draw_debug(screen) if self.debug else None
 
         n = len(self.asteroids)
-        # Hull + SAT를 기준으로, 다른 방식이 '충돌'이라 했지만 Hull + SAT는 아니라고 한 쌍
         hull_set = set(self.hull_pairs)
         aabb_extra = len(set(self.aabb_pairs) - hull_set)
         sat_extra = len(set(self.sat_pairs) - hull_set)
@@ -279,7 +233,6 @@ class Game:
         ]
         draw_text_block(screen, font, hud, 10, 10)
 
-        # 화면 아래: 누적 통계 (최종 보고서에 쓸 수치)
         s = self.stats
         def pct(a, b):
             return f"{100 * a / b:.1f}%" if b else "-"
@@ -296,15 +249,10 @@ class Game:
                         {0: YELLOW} if debug_text else None)
 
     def draw_debug(self, screen):
-        """가장 가까운 두 소행성에 대해 SAT가 판단한 근거를 그린다
-        - 두 소행성의 바운딩 원
-        - 분리축(흰 선)과 그 위의 두 투영 구간(주황/하늘색), 그리고 그 사이 틈
-        반환: 화면 아래에 표시할 설명 문장"""
         n = len(self.asteroids)
         if n < 2:
             return None
         centers = [(a.x, a.y) for a in self.asteroids]
-        # 분리축을 보여줄 수 있도록 '충돌하지 않은 쌍' 중 가장 가까운 쌍을 고른다
         hull_set = set(self.hull_pairs)
         candidates = [p for p in combinations(range(n), 2) if p not in hull_set]
         i, j = min(candidates or combinations(range(n), 2),
@@ -320,34 +268,26 @@ class Game:
         if axis is None:
             return f"Debug #{i}-#{j}: no separating axis -> COLLIDING"
 
-        # 축은 두 소행성 옆으로 비켜서 그린다 (축 방향 투영값은 옆으로 옮겨도 변하지 않음)
         u = vectors.normalize(axis)
         mid = vectors.scale(0.5, vectors.add(centers[i], centers[j]))
         side = max(self.asteroids[i].bound_radius, self.asteroids[j].bound_radius) + 0.6
-        # 화면 가장자리로 빠지지 않도록, 두 방향 중 화면 중심에 가까운 쪽으로 비켜 그림
         base = min((vectors.add(mid, vectors.scale(sign * side, vectors.perpendicular(u)))
                     for sign in (1, -1)), key=vectors.length)
         draw_segment(screen, (vectors.add(base, vectors.scale(-4, u)),
                               vectors.add(base, vectors.scale(4, u))), WHITE, 1)
 
         for pts, color in ((hull_i, ORANGE), (hull_j, CYAN)):
-            # 중점 기준으로 투영한 구간 [lo, hi]를 축 위에 그림
             rel = [vectors.subtract(p, mid) for p in pts]
             lo, hi = project(rel, u)
             start = vectors.add(base, vectors.scale(lo, u))
             end = vectors.add(base, vectors.scale(hi, u))
             draw_segment(screen, (start, end), color, 5)
-            # 가장 바깥 꼭짓점에서 축으로 내린 투영선 (축과 수직)
             for p, value in ((min(pts, key=lambda q: vectors.dot(vectors.subtract(q, mid), u)), lo),
                              (max(pts, key=lambda q: vectors.dot(vectors.subtract(q, mid), u)), hi)):
                 draw_segment(screen, (p, vectors.add(base, vectors.scale(value, u))), color, 1)
 
         return f"Debug #{i}-#{j}: separating axis found -> NOT colliding"
 
-
-# ---------------------------------------------------------------------------
-# 메인 루프
-# ---------------------------------------------------------------------------
 def main():
     pygame.init()
     screen = pygame.display.set_mode((WIDTH, HEIGHT))
